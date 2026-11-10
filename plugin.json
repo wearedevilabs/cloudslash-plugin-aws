@@ -1,0 +1,49 @@
+{
+  "schema_version": 2,
+  "name": "aws",
+  "version": "2.0.1",
+  "type": "provider",
+  "description": "AWS data-source plugin for CloudSlash \u2014 discovers resources and emits canonical CRN graph data",
+  "author": {
+    "name": "DrSkyle"
+  },
+  "tags": [
+    "aws",
+    "cloud",
+    "infrastructure"
+  ],
+  "cloudslash_min_version": "2.0.0",
+  "source": "github:wearedevilabs/cloudslash-plugin-aws",
+  "entrypoints": {
+    "binary": {
+      "command": "cloudslash-plugin-aws",
+      "protocol": "grpc+goplugin"
+    }
+  },
+  "assets": [
+    {
+      "platform": "linux/amd64",
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.0.1/cloudslash-plugin-aws_linux_amd64",
+      "sha256": "ab05adb5b8ecac2dd2a6622b7ab359fa613c8136bb3da46b6f48630a96f7aa4b",
+      "size_bytes": 119983500
+    },
+    {
+      "platform": "linux/arm64",
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.0.1/cloudslash-plugin-aws_linux_arm64",
+      "sha256": "e33ffe19c378998615cdcce7aabbc9b1d2a5ed1c28f501473d5c69bdee3dfcca",
+      "size_bytes": 104833629
+    },
+    {
+      "platform": "darwin/amd64",
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.0.1/cloudslash-plugin-aws_darwin_amd64",
+      "sha256": "f4224f2261680035884ee7c85e7f14a1f33691062776b3d94f63bd641be26c4e",
+      "size_bytes": 127136288
+    },
+    {
+      "platform": "darwin/arm64",
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.0.1/cloudslash-plugin-aws_darwin_arm64",
+      "sha256": "f7bc382d5f19f22749922ddd6b34586209edb393f598b49853bb71a4397ac5b7",
+      "size_bytes": 112736386
+    }
+  ]
+}

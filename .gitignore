@@ -1,0 +1,4 @@
+dist/
+cloudslash-plugin-aws
+*.test
+.DS_Store
