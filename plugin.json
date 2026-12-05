@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "name": "aws",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "type": "provider",
   "description": "Deep, fault-isolated AWS provider plugin for CloudSlash \u2014 maps 42+ AWS services (60+ resource types), dependency edges, cost estimates, security & waste findings, live RenderDetail, and real S.A.U. reversible Quarantine/Remediate/Rollback",
   "author": {
@@ -34,27 +34,27 @@
   "assets": [
     {
       "platform": "linux/amd64",
-      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.0/cloudslash-plugin-aws_linux_amd64",
-      "sha256": "960470f4f24c0150562416469c022d622b3f1950ca09b40ef8ed939a2c9ed939",
-      "size_bytes": 152350880
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.1/cloudslash-plugin-aws_linux_amd64",
+      "sha256": "f253f8b612d5901e68915d7b9739b40f6ba5b350b30c04070bcab8cf58bc229b",
+      "size_bytes": 152359072
     },
     {
       "platform": "linux/arm64",
-      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.0/cloudslash-plugin-aws_linux_arm64",
-      "sha256": "6303b0a052e91f24212a4375547bac26dcc93d84271cacec5ee9c1a99509d798",
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.1/cloudslash-plugin-aws_linux_arm64",
+      "sha256": "5faa48963588451b89d0f48e25f60856c0c75185ec05a53440126da7e9903ab5",
       "size_bytes": 133431456
     },
     {
       "platform": "darwin/amd64",
-      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.0/cloudslash-plugin-aws_darwin_amd64",
-      "sha256": "a61c18dd51daf62d7e29d653cf7c5ed817cc16fa1f7c9507af4dbe6d065182a6",
-      "size_bytes": 155731696
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.1/cloudslash-plugin-aws_darwin_amd64",
+      "sha256": "5d2edb01013f3c85797559f8bca5c9c7e92887b7a47c8eda866dca7ad65a3f45",
+      "size_bytes": 155731744
     },
     {
       "platform": "darwin/arm64",
-      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.0/cloudslash-plugin-aws_darwin_arm64",
-      "sha256": "9420986f11b2bb4e901b2bfba46a6b1ddb23f03625f1aa5c26c3199de206725b",
-      "size_bytes": 137756834
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.1/cloudslash-plugin-aws_darwin_arm64",
+      "sha256": "04d3cfacc00ba68efd55050c36269d097a80c4f65d91721d162736a495641db0",
+      "size_bytes": 137756866
     }
   ]
 }

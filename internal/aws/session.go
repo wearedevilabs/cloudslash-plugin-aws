@@ -7,12 +7,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/feature/ec2/imds"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go/middleware"
@@ -53,6 +56,12 @@ func NewClient(ctx context.Context, region, profile string, verbose bool, logger
 	// Check for environment variable overrides.
 	if endpoint := os.Getenv("AWS_ENDPOINT_URL"); endpoint != "" {
 		opts = append(opts, config.WithBaseEndpoint(endpoint))
+	}
+
+	// Avoid 14-second EC2 IMDS timeout hangs on laptops/workstations when not
+	// running on an EC2 instance and AWS_EC2_METADATA_DISABLED is unset.
+	if os.Getenv("AWS_EC2_METADATA_DISABLED") == "" && !isEC2IMDSReachable() {
+		opts = append(opts, config.WithEC2IMDSClientEnableState(imds.ClientDisabled))
 	}
 
 	// App signature.
@@ -108,8 +117,15 @@ func NewClient(ctx context.Context, region, profile string, verbose bool, logger
 
 // VerifyIdentity checks credentials and returns the AWS Account ID.
 func (c *Client) VerifyIdentity(ctx context.Context) (string, error) {
+	if c.Config.Credentials != nil {
+		if _, err := c.Config.Credentials.Retrieve(ctx); err != nil {
+			return "", fmt.Errorf("no valid AWS credentials found: %v", err)
+		}
+	}
 	input := &sts.GetCallerIdentityInput{}
-	result, err := c.STS.GetCallerIdentity(ctx, input)
+	result, err := c.STS.GetCallerIdentity(ctx, input, func(o *sts.Options) {
+		o.RetryMaxAttempts = 2
+	})
 	if err != nil {
 		return "", fmt.Errorf("failed to get caller identity: %v", err)
 	}
@@ -210,4 +226,15 @@ func ListProfiles() ([]string, error) {
 	}
 
 	return list, nil
+}
+
+// isEC2IMDSReachable performs a fast 150ms TCP check against the EC2 metadata
+// endpoint so non-EC2 laptops fail fast instead of hanging 14s on IMDS retries.
+func isEC2IMDSReachable() bool {
+	conn, err := net.DialTimeout("tcp", "169.254.169.254:80", 150*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
 }
