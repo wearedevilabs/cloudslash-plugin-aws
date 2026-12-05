@@ -18,40 +18,45 @@ import (
 )
 
 // AWSProvider implements the CloudSlash gRPC provider contract for AWS. It is a
-// thin adapter: it streams collected resources to the engine and executes
-// low-level remediation actions on request. All cloud logic lives in internal/.
+// thin adapter: it streams collected resources, directed graph edges, cost
+// estimates, and fault-isolated findings to the engine, and executes
+// low-level remediation actions on request.
 type AWSProvider struct {
 	pb.UnimplementedProviderServer
 	pb.UnimplementedRemediatorServer
 }
 
+// Version can be overridden at link time with -ldflags "-X main.Version=v2.1.0".
+var Version = "2.1.0"
+
 const (
-	awsPluginName    = "cloudslash-plugin-aws"
-	awsPluginVersion = "2.0.0"
-	awsProviderName  = "AWS"
+	awsPluginName   = "cloudslash-plugin-aws"
+	awsProviderName = "AWS"
 )
 
 // GetMetadata returns the AWS plugin's metadata including capabilities and health status.
 func (p *AWSProvider) GetMetadata(ctx context.Context, req *pb.GetMetadataRequest) (*pb.GetMetadataResponse, error) {
 	return &pb.GetMetadataResponse{
 		PluginName:    awsPluginName,
-		PluginVersion: awsPluginVersion,
+		PluginVersion: Version,
 		ProviderName:  awsProviderName,
 		Capabilities: []*pb.Capability{
-			{Name: "discovery", Version: "2.0.0", Available: true},
-			{Name: "remediation", Version: "2.0.0", Available: true},
-			{Name: "quarantine", Version: "2.0.0", Available: true},
-			{Name: "rightsize", Version: "2.0.0", Available: true},
-			{Name: "pricing", Version: "2.0.0", Available: false},
+			{Name: "discovery", Version: Version, Available: true},
+			{Name: "remediation", Version: Version, Available: true},
+			{Name: "quarantine", Version: Version, Available: true},
+			{Name: "rightsize", Version: Version, Available: true},
+			{Name: "pricing", Version: Version, Available: true},
+			{Name: "fault_isolation", Version: Version, Available: true},
 		},
 		Health: &pb.HealthStatus{
 			State:              pb.HealthStatus_HEALTHY,
-			Message:            "Plugin initialized and ready",
-			LastCheckTimestamp: 0, // Will be set by caller if needed
+			Message:            "Plugin initialized and ready (36+ fault-isolated AWS service collectors)",
+			LastCheckTimestamp: time.Now().UTC().Unix(),
 		},
 		Metadata: map[string]string{
 			"cloud_provider":     "aws",
-			"supported_services": "ec2,s3,rds,eks,ecs,lambda,elasticache,redshift,dynamodb,elb,waf,route53",
+			"fault_isolation":    "per_collector_timeout_and_panic_recovery",
+			"supported_services": "ec2,ebs,vpc,subnet,sg,igw,rtb,tgw,nat,eip,alb,nlb,asg,s3,efs,ecr,rds,aurora,dynamodb,elasticache,redshift,opensearch,eks,ecs,lambda,apigw,apigwv2,cloudfront,route53,wafv2,acm,iam,kms,secretsmanager,cognito,sqs,sns,sfn,eventbridge,kinesis,cloudwatch,logs,cloudtrail,glue,sagemaker,backup,ssm",
 		},
 	}, nil
 }
@@ -59,13 +64,12 @@ func (p *AWSProvider) GetMetadata(ctx context.Context, req *pb.GetMetadataReques
 func (p *AWSProvider) Handshake(_ context.Context, _ *pb.HandshakeRequest) (*pb.HandshakeResponse, error) {
 	return &pb.HandshakeResponse{
 		Compatible:    true,
-		PluginVersion: "v2.0.0",
-		Message:       "AWS Plugin Ready — collecting EC2, S3, RDS, EKS, ECS, Lambda and more",
+		PluginVersion: "v" + Version,
+		Message:       "AWS Plugin Ready — 36+ fault-isolated AWS services with cost estimation, graph edges, and security/waste findings",
 	}, nil
 }
 
-// Scan collects resources and streams normalized nodes/edges to the engine. The
-// engine rebuilds the graph and runs CEL policies; the plugin never marks waste.
+// Scan collects resources and streams normalized nodes, edges, and findings to the engine.
 func (p *AWSProvider) Scan(req *pb.ScanRequest, stream pb.Provider_ScanServer) error {
 	return scan.Run(stream.Context(), req.Config, stream)
 }
@@ -116,7 +120,7 @@ func (p *AWSProvider) RenderDetail(ctx context.Context, req *pb.RenderDetailRequ
 
 func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version") {
-		fmt.Println("cloudslash-plugin-aws v2.0.0")
+		fmt.Printf("cloudslash-plugin-aws v%s\n", Version)
 		return
 	}
 

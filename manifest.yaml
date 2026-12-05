@@ -1,17 +1,21 @@
 name: aws
-version: 2.0.1
+version: 2.1.0
 type: plugin
-author: DrSkyle
+author: wearedevilabs
 license: MIT
-description: AWS data-source plugin for CloudSlash — discovers resources and emits canonical CRN graph data
-tags: [aws, cloud, infrastructure]
+description: Deep, fault-isolated AWS provider plugin for CloudSlash — maps 36+ AWS services (50+ resource types), dependency edges, monthly cost estimates, and security/waste findings
+tags: [aws, cloud, infrastructure, finops, security, graph]
 cloudslash_min_version: 2.0.0
 
 # Least-privilege read actions used for discovery and metric enrichment.
+# Every service collector is strictly fault-isolated: missing IAM permissions
+# or AWS API changes only affect that single collector while all other services
+# continue scanning normally.
 permissions:
   aws:
     read:
       - sts:GetCallerIdentity
+      - ec2:DescribeRegions
       - ec2:DescribeInstances
       - ec2:DescribeVolumes
       - ec2:DescribeVolumeStatus
@@ -23,17 +27,35 @@ permissions:
       - ec2:DescribeInstanceTypes
       - ec2:DescribeInstanceAttribute
       - ec2:DescribeNetworkInterfaces
+      - ec2:DescribeVpcs
+      - ec2:DescribeSubnets
+      - ec2:DescribeSecurityGroups
+      - ec2:DescribeInternetGateways
       - ec2:DescribeRouteTables
+      - ec2:DescribeTransitGateways
       - ec2:DescribeVpcEndpoints
-      - ec2:DescribeRegions
+      - autoscaling:DescribeAutoScalingGroups
       - s3:ListAllMyBuckets
       - s3:GetBucketLocation
+      - s3:GetBucketTagging
       - s3:GetBucketLifecycleConfiguration
       - s3:GetBucketEncryption
       - s3:GetBucketVersioning
       - s3:HeadBucket
       - s3:ListBucketMultipartUploads
+      - elasticfilesystem:DescribeFileSystems
+      - elasticfilesystem:DescribeMountTargets
+      - backup:ListBackupVaults
       - rds:DescribeDBInstances
+      - rds:DescribeDBClusters
+      - rds:DescribeDBSnapshots
+      - rds:ListTagsForResource
+      - dynamodb:ListTables
+      - dynamodb:DescribeTable
+      - elasticache:DescribeCacheClusters
+      - redshift:DescribeClusters
+      - es:ListDomainNames
+      - es:DescribeDomain
       - eks:ListClusters
       - eks:DescribeCluster
       - eks:ListNodegroups
@@ -47,17 +69,54 @@ permissions:
       - ecs:ListContainerInstances
       - ecs:DescribeContainerInstances
       - ecs:DescribeTaskDefinition
-      - elasticache:DescribeCacheClusters
-      - redshift:DescribeClusters
-      - dynamodb:ListTables
-      - dynamodb:DescribeTable
-      - application-autoscaling:DescribeScalingPolicies
+      - ecr:DescribeRepositories
+      - ecr:GetLifecyclePolicy
       - lambda:ListFunctions
+      - lambda:GetFunction
       - lambda:ListAliases
       - lambda:ListVersionsByFunction
+      - lambda:ListTags
       - elasticloadbalancing:DescribeLoadBalancers
-      - wafv2:GetWebACLForResource
+      - elasticloadbalancing:DescribeTargetGroups
+      - elasticloadbalancing:DescribeTargetHealth
       - route53:ListHostedZones
       - route53:ListResourceRecordSets
+      - route53:ListHealthChecks
+      - cloudfront:ListDistributions
+      - apigateway:GET
+      - apigatewayv2:GetApis
+      - wafv2:ListWebACLs
+      - wafv2:GetWebACLForResource
+      - acm:ListCertificates
+      - acm:DescribeCertificate
+      - iam:ListUsers
+      - iam:ListRoles
+      - iam:ListPolicies
+      - iam:ListMFADevices
+      - iam:ListAccessKeys
+      - iam:GetAccessKeyLastUsed
+      - secretsmanager:ListSecrets
+      - kms:ListKeys
+      - kms:DescribeKey
+      - kms:GetKeyRotationStatus
+      - cognito-idp:ListUserPools
+      - sqs:ListQueues
+      - sqs:GetQueueAttributes
+      - sns:ListTopics
+      - sns:GetTopicAttributes
+      - states:ListStateMachines
+      - events:ListEventBuses
+      - events:ListRules
+      - kinesis:ListStreams
+      - kinesis:DescribeStreamSummary
       - cloudwatch:GetMetricStatistics
       - cloudwatch:GetMetricData
+      - cloudwatch:DescribeAlarms
+      - logs:DescribeLogGroups
+      - cloudtrail:DescribeTrails
+      - cloudtrail:GetTrailStatus
+      - glue:GetJobs
+      - sagemaker:ListNotebookInstances
+      - sagemaker:ListEndpoints
+      - ssm:DescribeParameters
+      - application-autoscaling:DescribeScalingPolicies
