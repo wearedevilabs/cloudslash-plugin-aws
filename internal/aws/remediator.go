@@ -5,7 +5,9 @@ package aws
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +17,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
+	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	rdstypes "github.com/aws/aws-sdk-go-v2/service/rds/types"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
@@ -45,7 +49,11 @@ func Remediate(ctx context.Context, req *pb.RemediateRequest) (*pb.RemediateResp
 	if err := validateRemediationAction(service, typ, action); err != nil {
 		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
 	}
-	cfg, err := config.LoadDefaultConfig(ctx, config.WithRegion(region))
+	sdkRegion := region
+	if sdkRegion == "global" {
+		sdkRegion = "us-east-1"
+	}
+	cfg, err := config.LoadDefaultConfig(ctx, config.WithRegion(sdkRegion))
 	if err != nil {
 		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
 	}
@@ -54,7 +62,8 @@ func Remediate(ctx context.Context, req *pb.RemediateRequest) (*pb.RemediateResp
 	if err != nil {
 		return &pb.RemediateResponse{Success: false, Error: "cannot verify caller account: " + err.Error()}, nil
 	}
-	if identity == nil || aws.ToString(identity.Account) != account {
+	callerAccount := aws.ToString(identity.Account)
+	if identity == nil || (account != "current" && callerAccount != account) {
 		return &pb.RemediateResponse{Success: false, Error: "credential account does not match resource CRN"}, nil
 	}
 	props := req.Properties
@@ -72,6 +81,8 @@ func Remediate(ctx context.Context, req *pb.RemediateRequest) (*pb.RemediateResp
 		return remediateRDS(ctx, cfg, id, action, props, req.DryRun)
 	case "logs/log-group":
 		return remediateLogGroup(ctx, cfg, id, action, props, req.DryRun)
+	case "iam/policy":
+		return remediateIAMPolicy(ctx, cfg, callerAccount, id, action, props, req.DryRun)
 	default:
 		return &pb.RemediateResponse{Success: false, Error: fmt.Sprintf("unsupported resource %s/%s", service, typ)}, nil
 	}
@@ -79,6 +90,55 @@ func Remediate(ctx context.Context, req *pb.RemediateRequest) (*pb.RemediateResp
 
 func isRollbackVerb(action string) bool {
 	return action == "rollback" || action == "restore" || action == "unquarantine"
+}
+
+// encodeEC2Tags serializes user-defined AWS tags (excluding AWS-reserved "aws:*"
+// keys) into JSON for storage inside an S.A.U. State Capsule.
+func encodeEC2Tags(tags []ec2types.Tag) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	m := make(map[string]string, len(tags))
+	for _, t := range tags {
+		k := aws.ToString(t.Key)
+		if k == "" || strings.HasPrefix(strings.ToLower(k), "aws:") {
+			continue
+		}
+		m[k] = aws.ToString(t.Value)
+	}
+	if len(m) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// decodeEC2Tags restores user tags from an S.A.U. State Capsule and merges
+// additional restoration metadata tags without overwriting original keys.
+func decodeEC2Tags(raw string, extras ...ec2types.Tag) []ec2types.Tag {
+	merged := make(map[string]string)
+	if strings.TrimSpace(raw) != "" {
+		_ = json.Unmarshal([]byte(raw), &merged)
+	}
+	for _, e := range extras {
+		k := aws.ToString(e.Key)
+		if k != "" {
+			if _, exists := merged[k]; !exists {
+				merged[k] = aws.ToString(e.Value)
+			}
+		}
+	}
+	out := make([]ec2types.Tag, 0, len(merged))
+	for k, v := range merged {
+		if k == "" || strings.HasPrefix(strings.ToLower(k), "aws:") {
+			continue
+		}
+		out = append(out, ec2types.Tag{Key: aws.String(k), Value: aws.String(v)})
+	}
+	return out
 }
 
 func remediateEC2Instance(ctx context.Context, cfg aws.Config, id, action string, props map[string]string, dryRun bool) (*pb.RemediateResponse, error) {
@@ -220,16 +280,17 @@ func remediateEBSVolume(ctx context.Context, cfg aws.Config, id, action string, 
 		if vt := strings.ToLower(props["volume_type"]); vt != "" {
 			volType = ec2types.VolumeType(vt)
 		}
+		restoredTags := decodeEC2Tags(props["original_tags"],
+			ec2types.Tag{Key: aws.String("RestoredBy"), Value: aws.String("CloudSlash-SAU")},
+			ec2types.Tag{Key: aws.String("OriginalVolumeId"), Value: aws.String(id)},
+		)
 		input := &ec2.CreateVolumeInput{
 			SnapshotId:       aws.String(snapID),
 			AvailabilityZone: aws.String(az),
 			VolumeType:       volType,
 			TagSpecifications: []ec2types.TagSpecification{{
 				ResourceType: ec2types.ResourceTypeVolume,
-				Tags: []ec2types.Tag{
-					{Key: aws.String("RestoredBy"), Value: aws.String("CloudSlash-SAU")},
-					{Key: aws.String("OriginalVolumeId"), Value: aws.String(id)},
-				},
+				Tags:         restoredTags,
 			}},
 		}
 		if props["encrypted"] == "true" {
@@ -292,6 +353,11 @@ func remediateEBSVolume(ctx context.Context, cfg aws.Config, id, action string, 
 		return &pb.RemediateResponse{Success: true, Status: "ready"}, nil
 	}
 
+	origTagsJSON := encodeEC2Tags(vol.Tags)
+	snapTags := decodeEC2Tags(origTagsJSON,
+		ec2types.Tag{Key: aws.String("CreatedBy"), Value: aws.String("CloudSlash")},
+		ec2types.Tag{Key: aws.String("SourceVolume"), Value: aws.String(id)},
+	)
 	// Safety snapshot before delete.
 	snap, err := client.CreateSnapshot(ctx, &ec2.CreateSnapshotInput{
 		VolumeId:    aws.String(id),
@@ -299,10 +365,7 @@ func remediateEBSVolume(ctx context.Context, cfg aws.Config, id, action string, 
 		TagSpecifications: []ec2types.TagSpecification{
 			{
 				ResourceType: ec2types.ResourceTypeSnapshot,
-				Tags: []ec2types.Tag{
-					{Key: aws.String("CreatedBy"), Value: aws.String("CloudSlash")},
-					{Key: aws.String("SourceVolume"), Value: aws.String(id)},
-				},
+				Tags:         snapTags,
 			},
 		},
 	})
@@ -320,20 +383,24 @@ func remediateEBSVolume(ctx context.Context, cfg aws.Config, id, action string, 
 		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
 	}
 
+	capsule := map[string]string{
+		"volume_id":         id,
+		"region":            cfg.Region,
+		"snapshot_id":       aws.ToString(snap.SnapshotId),
+		"availability_zone": aws.ToString(vol.AvailabilityZone),
+		"volume_type":       string(vol.VolumeType),
+		"size_gib":          fmt.Sprintf("%d", aws.ToInt32(vol.Size)),
+		"encrypted":         fmt.Sprintf("%v", aws.ToBool(vol.Encrypted)),
+		"kms_key_id":        aws.ToString(vol.KmsKeyId),
+		"rollback_action":   "rollback",
+	}
+	if origTagsJSON != "" {
+		capsule["original_tags"] = origTagsJSON
+	}
 	return &pb.RemediateResponse{
-		Success: true,
-		Status:  "deleted",
-		Snapshot: map[string]string{
-			"volume_id":         id,
-			"region":            cfg.Region,
-			"snapshot_id":       aws.ToString(snap.SnapshotId),
-			"availability_zone": aws.ToString(vol.AvailabilityZone),
-			"volume_type":       string(vol.VolumeType),
-			"size_gib":          fmt.Sprintf("%d", aws.ToInt32(vol.Size)),
-			"encrypted":         fmt.Sprintf("%v", aws.ToBool(vol.Encrypted)),
-			"kms_key_id":        aws.ToString(vol.KmsKeyId),
-			"rollback_action":   "rollback",
-		},
+		Success:  true,
+		Status:   "deleted",
+		Snapshot: capsule,
 	}, nil
 }
 
@@ -451,7 +518,16 @@ func remediateElasticIP(ctx context.Context, cfg aws.Config, id, action string, 
 		if dryRun {
 			return &pb.RemediateResponse{Success: true, Status: "rollback-allocate-ready"}, nil
 		}
-		in := &ec2.AllocateAddressInput{Domain: ec2types.DomainTypeVpc}
+		restoredTags := decodeEC2Tags(props["original_tags"],
+			ec2types.Tag{Key: aws.String("RestoredBy"), Value: aws.String("CloudSlash-SAU")},
+		)
+		in := &ec2.AllocateAddressInput{
+			Domain: ec2types.DomainTypeVpc,
+			TagSpecifications: []ec2types.TagSpecification{{
+				ResourceType: ec2types.ResourceTypeElasticIp,
+				Tags:         restoredTags,
+			}},
+		}
 		if ip := strings.TrimSpace(props["public_ip"]); ip != "" {
 			in.Address = aws.String(ip)
 		}
@@ -485,19 +561,24 @@ func remediateElasticIP(ctx context.Context, cfg aws.Config, id, action string, 
 	if dryRun {
 		return &pb.RemediateResponse{Success: true, Status: "ready"}, nil
 	}
+	origTagsJSON := encodeEC2Tags(addr.Tags)
 	if _, err := client.ReleaseAddress(ctx, &ec2.ReleaseAddressInput{AllocationId: aws.String(id)}); err != nil {
 		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
 	}
+	capsule := map[string]string{
+		"allocation_id":   id,
+		"public_ip":       aws.ToString(addr.PublicIp),
+		"domain":          string(addr.Domain),
+		"region":          cfg.Region,
+		"rollback_action": "rollback",
+	}
+	if origTagsJSON != "" {
+		capsule["original_tags"] = origTagsJSON
+	}
 	return &pb.RemediateResponse{
-		Success: true,
-		Status:  "released",
-		Snapshot: map[string]string{
-			"allocation_id":   id,
-			"public_ip":       aws.ToString(addr.PublicIp),
-			"domain":          string(addr.Domain),
-			"region":          cfg.Region,
-			"rollback_action": "rollback",
-		},
+		Success:  true,
+		Status:   "released",
+		Snapshot: capsule,
 	}, nil
 }
 
@@ -584,9 +665,144 @@ func validateRemediationAction(service, typ, action string) error {
 			return nil
 		}
 	case "logs/log-group":
-		if action == "set-retention" || isRollbackVerb(action) {
+		if action == "set-retention" || action == "delete" || action == "shrink" || isRollbackVerb(action) {
+			return nil
+		}
+	case "iam/policy":
+		if action == "delete" || isRollbackVerb(action) {
 			return nil
 		}
 	}
 	return fmt.Errorf("unsupported action %q for %s/%s", action, service, typ)
+}
+
+func remediateIAMPolicy(ctx context.Context, cfg aws.Config, accountID, id, action string, props map[string]string, dryRun bool) (*pb.RemediateResponse, error) {
+	if err := validateRemediationAction("iam", "policy", action); err != nil {
+		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+	}
+	client := iam.NewFromConfig(cfg)
+
+	if isRollbackVerb(action) {
+		doc := strings.TrimSpace(props["policy_document"])
+		name := strings.TrimSpace(props["policy_name"])
+		if name == "" {
+			name = id
+		}
+		if doc == "" {
+			return &pb.RemediateResponse{Success: false, Error: "cannot restore IAM policy: missing policy_document in state capsule"}, nil
+		}
+		if dryRun {
+			return &pb.RemediateResponse{Success: true, Status: "rollback-create-policy-ready"}, nil
+		}
+		in := &iam.CreatePolicyInput{
+			PolicyName:     aws.String(name),
+			PolicyDocument: aws.String(doc),
+		}
+		if rawTags := strings.TrimSpace(props["original_tags"]); rawTags != "" {
+			var tm map[string]string
+			if json.Unmarshal([]byte(rawTags), &tm) == nil {
+				for k, v := range tm {
+					if k != "" {
+						in.Tags = append(in.Tags, iamtypes.Tag{Key: aws.String(k), Value: aws.String(v)})
+					}
+				}
+			}
+		}
+		if p := strings.TrimSpace(props["path"]); p != "" {
+			in.Path = aws.String(p)
+		}
+		if d := strings.TrimSpace(props["description"]); d != "" {
+			in.Description = aws.String(d)
+		}
+		out, err := client.CreatePolicy(ctx, in)
+		if err != nil {
+			return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+		}
+		return &pb.RemediateResponse{
+			Success:  true,
+			Status:   "restored",
+			Snapshot: map[string]string{"policy_arn": aws.ToString(out.Policy.Arn)},
+		}, nil
+	}
+
+	policyARN := id
+	if !strings.HasPrefix(policyARN, "arn:") {
+		policyARN = fmt.Sprintf("arn:aws:iam::%s:policy/%s", accountID, strings.TrimPrefix(id, "/"))
+	}
+	out, err := client.GetPolicy(ctx, &iam.GetPolicyInput{PolicyArn: aws.String(policyARN)})
+	if err != nil {
+		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+	}
+	pol := out.Policy
+	if pol == nil {
+		return &pb.RemediateResponse{Success: false, Error: "IAM policy not found"}, nil
+	}
+	if aws.ToInt32(pol.AttachmentCount) > 0 {
+		return &pb.RemediateResponse{Success: false, Error: "IAM policy is still attached; refusing to delete"}, nil
+	}
+	if dryRun {
+		return &pb.RemediateResponse{Success: true, Status: "ready"}, nil
+	}
+
+	// Capture default policy version document into S.A.U. State Capsule before delete.
+	policyDoc := ""
+	if pol.DefaultVersionId != nil {
+		if verOut, vErr := client.GetPolicyVersion(ctx, &iam.GetPolicyVersionInput{
+			PolicyArn: aws.String(policyARN),
+			VersionId: pol.DefaultVersionId,
+		}); vErr == nil && verOut.PolicyVersion != nil {
+			rawDoc := aws.ToString(verOut.PolicyVersion.Document)
+			if unescaped, uErr := url.QueryUnescape(rawDoc); uErr == nil {
+				policyDoc = unescaped
+			} else {
+				policyDoc = rawDoc
+			}
+		}
+	}
+
+	// Remove non-default versions first (AWS requires this before DeletePolicy).
+	if vers, vErr := client.ListPolicyVersions(ctx, &iam.ListPolicyVersionsInput{PolicyArn: aws.String(policyARN)}); vErr == nil {
+		for _, v := range vers.Versions {
+			if !v.IsDefaultVersion && v.VersionId != nil {
+				_, _ = client.DeletePolicyVersion(ctx, &iam.DeletePolicyVersionInput{
+					PolicyArn: aws.String(policyARN),
+					VersionId: v.VersionId,
+				})
+			}
+		}
+	}
+
+	origIAMTags := ""
+	if len(pol.Tags) > 0 {
+		tm := make(map[string]string, len(pol.Tags))
+		for _, t := range pol.Tags {
+			if k := aws.ToString(t.Key); k != "" {
+				tm[k] = aws.ToString(t.Value)
+			}
+		}
+		if b, err := json.Marshal(tm); err == nil {
+			origIAMTags = string(b)
+		}
+	}
+
+	if _, err := client.DeletePolicy(ctx, &iam.DeletePolicyInput{PolicyArn: aws.String(policyARN)}); err != nil {
+		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+	}
+	capsule := map[string]string{
+		"policy_arn":      policyARN,
+		"policy_name":     aws.ToString(pol.PolicyName),
+		"path":            aws.ToString(pol.Path),
+		"description":     aws.ToString(pol.Description),
+		"policy_document": policyDoc,
+		"region":          "global",
+		"rollback_action": "rollback",
+	}
+	if origIAMTags != "" {
+		capsule["original_tags"] = origIAMTags
+	}
+	return &pb.RemediateResponse{
+		Success:  true,
+		Status:   "deleted",
+		Snapshot: capsule,
+	}, nil
 }

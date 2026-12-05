@@ -97,7 +97,8 @@ func (s *S3Scanner) ScanBuckets(ctx context.Context) error {
 		hasAbortRule := s.hasAbortLifecycle(ctx, regionalClient, name)
 		props["HasAbortLifecycle"] = hasAbortRule
 
-		bucketCRN := toCRN(region, "current", "s3", "bucket", name)
+		bucketCRN := toCRN("global", s.Graph.AccountID(), "s3", "bucket", name)
+		props["name"] = name
 		s.Graph.AddNode(bucketCRN, props)
 
 		// Scan for incomplete multipart uploads if no abort rule exists.

@@ -26,8 +26,8 @@ type AWSProvider struct {
 	pb.UnimplementedRemediatorServer
 }
 
-// Version can be overridden at link time with -ldflags "-X main.Version=2.3.1".
-var Version = "2.3.1"
+// Version can be overridden at link time with -ldflags "-X main.Version=2.3.2".
+var Version = "2.3.2"
 
 const (
 	awsPluginName      = "cloudslash-plugin-aws"

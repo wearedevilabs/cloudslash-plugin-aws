@@ -1,11 +1,28 @@
 name: aws
-version: 2.3.1
+version: 2.3.2
 type: plugin
 author: wearedevilabs
 license: MIT
 description: Deep, fault-isolated AWS provider plugin for CloudSlash — maps 42+ AWS services (60+ resource types), dependency edges, monthly cost estimates, security & waste findings, live RenderDetail, and real S.A.U. reversible Remediate/Quarantine/Rollback
 tags: [aws, cloud, infrastructure, finops, security, graph]
 cloudslash_min_version: 2.0.0
+
+auth:
+  summary: Authenticate via AWS IAM Identity Center / SSO (recommended — zero static keys) or standard AWS CLI credentials.
+  env_vars:
+    - AWS_*
+  methods:
+    - type: cli
+      label: AWS IAM Identity Center / SSO (Recommended)
+      login_cmd: aws sso login
+      check_cmd: aws sts get-caller-identity
+      docs_url: https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html
+    - type: secret
+      label: AWS Access Key ID (stored in OS Keychain — CI/fallback only)
+      env_var: AWS_ACCESS_KEY_ID
+    - type: secret
+      label: AWS Secret Access Key (stored in OS Keychain — CI/fallback only)
+      env_var: AWS_SECRET_ACCESS_KEY
 
 # Least-privilege read actions used for discovery and metric enrichment.
 # Every service collector is strictly fault-isolated: missing IAM permissions

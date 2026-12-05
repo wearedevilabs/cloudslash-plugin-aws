@@ -83,7 +83,7 @@ func Run(ctx context.Context, config map[string]string, stream pb.Provider_ScanS
 		"CollectorsWarn":  totalFail,
 		"RegionsScanned":  strings.Join(regions, ","),
 		"FaultIsolated":   true,
-		"PluginVersion":   "2.3.1",
+		"PluginVersion":   "2.3.2",
 		"Traits":          []string{"trait:account"},
 	}
 	if len(diagSummary) > 0 {

@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "name": "aws",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "type": "provider",
   "description": "Deep, fault-isolated AWS provider plugin for CloudSlash \u2014 maps 42+ AWS services (60+ resource types), dependency edges, cost estimates, security & waste findings, live RenderDetail, and real S.A.U. reversible Quarantine/Remediate/Rollback",
   "author": {
@@ -18,6 +18,31 @@
   ],
   "cloudslash_min_version": "2.0.0",
   "source": "github:wearedevilabs/cloudslash-plugin-aws",
+  "auth": {
+    "summary": "Authenticate via AWS IAM Identity Center / SSO (recommended \u2014 zero static keys) or standard AWS CLI credentials.",
+    "env_vars": [
+      "AWS_*"
+    ],
+    "methods": [
+      {
+        "type": "cli",
+        "label": "AWS IAM Identity Center / SSO (Recommended)",
+        "login_cmd": "aws sso login",
+        "check_cmd": "aws sts get-caller-identity",
+        "docs_url": "https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html"
+      },
+      {
+        "type": "secret",
+        "label": "AWS Access Key ID (OS Keychain fallback)",
+        "env_var": "AWS_ACCESS_KEY_ID"
+      },
+      {
+        "type": "secret",
+        "label": "AWS Secret Access Key (OS Keychain fallback)",
+        "env_var": "AWS_SECRET_ACCESS_KEY"
+      }
+    ]
+  },
   "capabilities": {
     "discovery": true,
     "remediation": true,
@@ -34,27 +59,27 @@
   "assets": [
     {
       "platform": "linux/amd64",
-      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.1/cloudslash-plugin-aws_linux_amd64",
-      "sha256": "f253f8b612d5901e68915d7b9739b40f6ba5b350b30c04070bcab8cf58bc229b",
-      "size_bytes": 152359072
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.2/cloudslash-plugin-aws_linux_amd64",
+      "sha256": "565f9e9318c88ec8ec75e5f2fff5edc17b81993265cac98753c76367bf4721b6",
+      "size_bytes": 152371360
     },
     {
       "platform": "linux/arm64",
-      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.1/cloudslash-plugin-aws_linux_arm64",
-      "sha256": "5faa48963588451b89d0f48e25f60856c0c75185ec05a53440126da7e9903ab5",
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.2/cloudslash-plugin-aws_linux_arm64",
+      "sha256": "600d713b2980a37507a4add17ce381f53b87da08be50d1f2563078fe2b958ebe",
       "size_bytes": 133431456
     },
     {
       "platform": "darwin/amd64",
-      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.1/cloudslash-plugin-aws_darwin_amd64",
-      "sha256": "5d2edb01013f3c85797559f8bca5c9c7e92887b7a47c8eda866dca7ad65a3f45",
-      "size_bytes": 155731744
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.2/cloudslash-plugin-aws_darwin_amd64",
+      "sha256": "f5fcaf77d7ee0ca3ad5c9a4ae77b8239d1acf278826864affe8224be42aafa4e",
+      "size_bytes": 155748128
     },
     {
       "platform": "darwin/arm64",
-      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.1/cloudslash-plugin-aws_darwin_arm64",
-      "sha256": "04d3cfacc00ba68efd55050c36269d097a80c4f65d91721d162736a495641db0",
-      "size_bytes": 137756866
+      "url": "https://github.com/wearedevilabs/cloudslash-plugin-aws/releases/download/v2.3.2/cloudslash-plugin-aws_darwin_arm64",
+      "sha256": "593238af98ee746f5819614b72eab46a9947d820eb164123ab21dc65d0967fdf",
+      "size_bytes": 137773378
     }
   ]
 }

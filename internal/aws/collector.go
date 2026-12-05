@@ -6,6 +6,7 @@ package aws
 import (
 	"encoding/json"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -100,6 +101,13 @@ func (c *Collector) AccountID() string {
 	return c.accountID
 }
 
+func (c *Collector) normalizeCRNLocked(raw string) string {
+	if c.accountID == "" || c.accountID == "current" {
+		return raw
+	}
+	return strings.Replace(raw, ":current:", ":"+c.accountID+":", 1)
+}
+
 // AddNode records a node with generic properties.
 func (c *Collector) AddNode(crn string, props map[string]interface{}) {
 	c.AddTypedNode(crn, props, nil)
@@ -115,6 +123,7 @@ func (c *Collector) AddNodeWithCost(crn string, cost float64, props map[string]i
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	crn = c.normalizeCRNLocked(crn)
 	if n, ok := c.byCRN[crn]; ok {
 		for k, v := range props {
 			n.Properties[k] = v
@@ -137,6 +146,7 @@ func (c *Collector) AddTypedNode(crn string, props map[string]interface{}, _ int
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	crn = c.normalizeCRNLocked(crn)
 	if n, ok := c.byCRN[crn]; ok {
 		for k, v := range props {
 			n.Properties[k] = v
@@ -152,7 +162,7 @@ func (c *Collector) AddTypedNode(crn string, props map[string]interface{}, _ int
 func (c *Collector) GetNode(crn string) *Node {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.byCRN[crn]
+	return c.byCRN[c.normalizeCRNLocked(crn)]
 }
 
 // SetNodeCost updates a node's monthly USD cost estimate if it exists.
@@ -162,7 +172,7 @@ func (c *Collector) SetNodeCost(crn string, cost float64) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if n, ok := c.byCRN[crn]; ok {
+	if n, ok := c.byCRN[c.normalizeCRNLocked(crn)]; ok {
 		n.Cost = cost
 		if n.Properties == nil {
 			n.Properties = map[string]interface{}{}
@@ -176,7 +186,7 @@ func (c *Collector) SetNodeCost(crn string, cost float64) {
 func (c *Collector) UpdateNode(crn string, updates map[string]interface{}) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if n, ok := c.byCRN[crn]; ok {
+	if n, ok := c.byCRN[c.normalizeCRNLocked(crn)]; ok {
 		if n.Properties == nil {
 			n.Properties = map[string]interface{}{}
 		}
@@ -191,9 +201,10 @@ func (c *Collector) AddFinding(f *pb.Finding) {
 	if f == nil || f.Crn == "" {
 		return
 	}
-	key := f.Crn + "|" + f.Reason
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	f.Crn = c.normalizeCRNLocked(f.Crn)
+	key := f.Crn + "|" + f.Reason
 	if c.findingKeys[key] {
 		return
 	}
@@ -258,9 +269,11 @@ func (c *Collector) AddTypedEdge(src, dst string, t EdgeType, _ int) {
 	if src == "" || dst == "" {
 		return
 	}
-	key := src + "|" + dst + "|" + string(t)
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	src = c.normalizeCRNLocked(src)
+	dst = c.normalizeCRNLocked(dst)
+	key := src + "|" + dst + "|" + string(t)
 	if c.edgeSet[key] {
 		return
 	}
