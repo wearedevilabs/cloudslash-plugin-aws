@@ -188,7 +188,7 @@ func EstimateCollectedCostsAndFindings(c *Collector) {
 				c.SetNodeCost(n.CRN, 73.0)
 			}
 
-		case service == "rds" && typ == "instance":
+		case service == "rds" && (typ == "instance" || typ == "db-instance"):
 			cls, _ := props["InstanceClass"].(string)
 			if cls == "" {
 				cls, _ = props["Class"].(string)

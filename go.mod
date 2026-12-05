@@ -14,6 +14,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/applicationautoscaling v1.41.10
 	github.com/aws/aws-sdk-go-v2/service/autoscaling v1.82.3
 	github.com/aws/aws-sdk-go-v2/service/backup v1.72.1
+	github.com/aws/aws-sdk-go-v2/service/cloudformation v1.87.1
 	github.com/aws/aws-sdk-go-v2/service/cloudfront v1.78.3
 	github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.15
 	github.com/aws/aws-sdk-go-v2/service/cloudwatch v1.53.1
@@ -29,6 +30,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2 v1.54.6
 	github.com/aws/aws-sdk-go-v2/service/eventbridge v1.55.14
 	github.com/aws/aws-sdk-go-v2/service/glue v1.178.1
+	github.com/aws/aws-sdk-go-v2/service/guardduty v1.102.3
 	github.com/aws/aws-sdk-go-v2/service/iam v1.69.0
 	github.com/aws/aws-sdk-go-v2/service/kinesis v1.58.3
 	github.com/aws/aws-sdk-go-v2/service/kms v1.63.3

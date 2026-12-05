@@ -26,6 +26,8 @@ github.com/aws/aws-sdk-go-v2/service/autoscaling v1.82.3 h1:HDCOjlmx8aPWWesBUG7o
 github.com/aws/aws-sdk-go-v2/service/autoscaling v1.82.3/go.mod h1:g8gvH+fy3Ytj40VvP3hnoLJsGbLZ5LiD8acbdsUHFkQ=
 github.com/aws/aws-sdk-go-v2/service/backup v1.72.1 h1:LhXCD+Sm9FdqaDmnHkLkz/xKmB7v+F9sqpZjXDW3cPI=
 github.com/aws/aws-sdk-go-v2/service/backup v1.72.1/go.mod h1:uyKJvn6FR66FYQN7g+TRb0aW+ptFNeeBDdKeCH3LXJE=
+github.com/aws/aws-sdk-go-v2/service/cloudformation v1.87.1 h1:egGtg9Lpju0gNG9R4mrG0xybp3LUzD85QHVUInuuHFg=
+github.com/aws/aws-sdk-go-v2/service/cloudformation v1.87.1/go.mod h1:+2JPBgerVP6Lx67yN3VfS1Kz7Zr3h7Q9UbUu9h8QpZo=
 github.com/aws/aws-sdk-go-v2/service/cloudfront v1.78.3 h1:N/vvsNqYgUNm5380yfxuL5GXmpoAQSgih0coCiWYeOg=
 github.com/aws/aws-sdk-go-v2/service/cloudfront v1.78.3/go.mod h1:f+DlvX9aZcofRqSG96dYydiBzlYlg25PTuJMKnhPuR4=
 github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.15 h1:u9OIto7TbRP+w+uBTBHC6uPikx2SMf+7lFV1hUjoE3c=
@@ -56,6 +58,8 @@ github.com/aws/aws-sdk-go-v2/service/eventbridge v1.55.14 h1:bcDpBJmyhx1ifXrokQf
 github.com/aws/aws-sdk-go-v2/service/eventbridge v1.55.14/go.mod h1:OgZ93INyCy6piIxwwrKYujE/qSe075VvzDlESDNxvwE=
 github.com/aws/aws-sdk-go-v2/service/glue v1.178.1 h1:mP5JB5S4tsHadbdlMRxUfvBsDyFACxBhJYW8XFXPUw0=
 github.com/aws/aws-sdk-go-v2/service/glue v1.178.1/go.mod h1:CMcW3iocr+hKO6SlGHPYkxmec++n2/Kp74rujekaW0s=
+github.com/aws/aws-sdk-go-v2/service/guardduty v1.102.3 h1:NO90g1IV4XOsttehNqOL9WSCKimRDAQBKDkLNSPWFxY=
+github.com/aws/aws-sdk-go-v2/service/guardduty v1.102.3/go.mod h1:g0vfKij86ridLLM0SN4heqmbp3KgvIX+44y4x6+p1hU=
 github.com/aws/aws-sdk-go-v2/service/iam v1.69.0 h1:BbiVieRPbvs/5C6LNdEGc0IdvOUD5yUwIpgrS9UJL8I=
 github.com/aws/aws-sdk-go-v2/service/iam v1.69.0/go.mod h1:1aldX/6wmkrrUm243XyzkdON49GFmHp8nAVtpba/rBg=
 github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.12 h1:ZD2+BSw9vFsNlKYIasSNt3uDbjqqXIBcM13UJv/Lx2k=

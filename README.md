@@ -1,6 +1,6 @@
-# CloudSlash AWS Provider Plugin (`v2.1.0`)
+# CloudSlash AWS Provider Plugin (`v2.2.0`)
 
-Official Amazon Web Services (AWS) provider plugin for [CloudSlash Horizon](https://cloudslash.dev). Maps **36+ AWS services (50+ resource types)** into a unified CRN dependency graph with monthly on-demand USD cost estimates, security & waste findings, and **strict per-service fault isolation**.
+Official Amazon Web Services (AWS) provider plugin for [CloudSlash Horizon](https://cloudslash.dev). Maps **42+ AWS services (60+ resource types)** into a unified CRN dependency graph with monthly on-demand USD cost estimates, security & waste findings, live `RenderDetail` & safe `Remediate` actions, and **strict per-service fault isolation**.
 
 ## Fault-Isolation Architecture
 

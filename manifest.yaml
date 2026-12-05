@@ -1,9 +1,9 @@
 name: aws
-version: 2.1.0
+version: 2.2.0
 type: plugin
 author: wearedevilabs
 license: MIT
-description: Deep, fault-isolated AWS provider plugin for CloudSlash — maps 36+ AWS services (50+ resource types), dependency edges, monthly cost estimates, and security/waste findings
+description: Deep, fault-isolated AWS provider plugin for CloudSlash — maps 42+ AWS services (60+ resource types), dependency edges, monthly cost estimates, security & waste findings, and live RenderDetail/Remediate
 tags: [aws, cloud, infrastructure, finops, security, graph]
 cloudslash_min_version: 2.0.0
 
@@ -27,6 +27,7 @@ permissions:
       - ec2:DescribeInstanceTypes
       - ec2:DescribeInstanceAttribute
       - ec2:DescribeNetworkInterfaces
+      - ec2:DescribeLaunchTemplates
       - ec2:DescribeVpcs
       - ec2:DescribeSubnets
       - ec2:DescribeSecurityGroups
@@ -40,6 +41,7 @@ permissions:
       - s3:GetBucketTagging
       - s3:GetBucketLifecycleConfiguration
       - s3:GetBucketEncryption
+      - s3:GetBucketPublicAccessBlock
       - s3:GetBucketVersioning
       - s3:HeadBucket
       - s3:ListBucketMultipartUploads
@@ -100,6 +102,9 @@ permissions:
       - kms:DescribeKey
       - kms:GetKeyRotationStatus
       - cognito-idp:ListUserPools
+      - guardduty:ListDetectors
+      - guardduty:GetDetector
+      - cloudformation:ListStacks
       - sqs:ListQueues
       - sqs:GetQueueAttributes
       - sns:ListTopics

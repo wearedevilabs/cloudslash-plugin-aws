@@ -11,6 +11,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
@@ -60,8 +61,12 @@ func Remediate(ctx context.Context, req *pb.RemediateRequest) (*pb.RemediateResp
 		return remediateEC2Instance(ctx, cfg, id, action, req.DryRun)
 	case "ec2/volume":
 		return remediateEBSVolume(ctx, cfg, id, action, req.DryRun)
-	case "rds/db-instance":
+	case "ec2/eip":
+		return remediateElasticIP(ctx, cfg, id, action, req.DryRun)
+	case "rds/db-instance", "rds/instance":
 		return remediateRDS(ctx, cfg, id, action, req.DryRun)
+	case "logs/log-group":
+		return remediateLogGroup(ctx, cfg, id, action, req.DryRun)
 	default:
 		return &pb.RemediateResponse{Success: false, Error: fmt.Sprintf("unsupported resource %s/%s", service, typ)}, nil
 	}
@@ -122,6 +127,27 @@ func remediateEBSVolume(ctx context.Context, cfg aws.Config, id, action string, 
 		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
 	}
 	client := ec2.NewFromConfig(cfg)
+
+	// Live zero-downtime gp2 -> gp3 migration
+	if action == "shrink" || action == "migrate-gp3" {
+		out, err := client.DescribeVolumes(ctx, &ec2.DescribeVolumesInput{VolumeIds: []string{id}})
+		if err != nil {
+			return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+		}
+		if len(out.Volumes) != 1 || out.Volumes[0].VolumeType != ec2types.VolumeTypeGp2 {
+			return &pb.RemediateResponse{Success: false, Error: "volume must exist and be gp2 to migrate to gp3"}, nil
+		}
+		if dryRun {
+			return &pb.RemediateResponse{Success: true, Status: "ready"}, nil
+		}
+		if _, err := client.ModifyVolume(ctx, &ec2.ModifyVolumeInput{
+			VolumeId:   aws.String(id),
+			VolumeType: ec2types.VolumeTypeGp3,
+		}); err != nil {
+			return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+		}
+		return &pb.RemediateResponse{Success: true, Status: "migrating-to-gp3", Snapshot: map[string]string{"previous_type": "gp2"}}, nil
+	}
 
 	// Validate not in-use on dry-run.
 	out, err := client.DescribeVolumes(ctx, &ec2.DescribeVolumesInput{VolumeIds: []string{id}})
@@ -221,6 +247,47 @@ func remediateRDS(ctx context.Context, cfg aws.Config, id, action string, dryRun
 	}
 }
 
+func remediateElasticIP(ctx context.Context, cfg aws.Config, id, action string, dryRun bool) (*pb.RemediateResponse, error) {
+	if err := validateRemediationAction("ec2", "eip", action); err != nil {
+		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+	}
+	client := ec2.NewFromConfig(cfg)
+	out, err := client.DescribeAddresses(ctx, &ec2.DescribeAddressesInput{AllocationIds: []string{id}})
+	if err != nil {
+		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+	}
+	if len(out.Addresses) != 1 {
+		return &pb.RemediateResponse{Success: false, Error: "elastic IP not found"}, nil
+	}
+	if aws.ToString(out.Addresses[0].AssociationId) != "" {
+		return &pb.RemediateResponse{Success: false, Error: "elastic IP is currently associated; refusing to release"}, nil
+	}
+	if dryRun {
+		return &pb.RemediateResponse{Success: true, Status: "ready"}, nil
+	}
+	if _, err := client.ReleaseAddress(ctx, &ec2.ReleaseAddressInput{AllocationId: aws.String(id)}); err != nil {
+		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+	}
+	return &pb.RemediateResponse{Success: true, Status: "released", Snapshot: map[string]string{"allocation_id": id}}, nil
+}
+
+func remediateLogGroup(ctx context.Context, cfg aws.Config, id, action string, dryRun bool) (*pb.RemediateResponse, error) {
+	if err := validateRemediationAction("logs", "log-group", action); err != nil {
+		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+	}
+	if dryRun {
+		return &pb.RemediateResponse{Success: true, Status: "ready"}, nil
+	}
+	client := cloudwatchlogs.NewFromConfig(cfg)
+	if _, err := client.PutRetentionPolicy(ctx, &cloudwatchlogs.PutRetentionPolicyInput{
+		LogGroupName:    aws.String(id),
+		RetentionInDays: aws.Int32(90),
+	}); err != nil {
+		return &pb.RemediateResponse{Success: false, Error: err.Error()}, nil
+	}
+	return &pb.RemediateResponse{Success: true, Status: "retention-set-90d", Snapshot: map[string]string{"log_group": id}}, nil
+}
+
 // Validate before loading credentials or issuing any provider call. Unknown verbs
 // must never fall through to a destructive default, including during preflight.
 func validateRemediationAction(service, typ, action string) error {
@@ -230,11 +297,19 @@ func validateRemediationAction(service, typ, action string) error {
 			return nil
 		}
 	case "ec2/volume":
-		if action == "delete" {
+		if action == "delete" || action == "shrink" || action == "migrate-gp3" {
 			return nil
 		}
-	case "rds/db-instance":
+	case "ec2/eip":
+		if action == "delete" || action == "release" {
+			return nil
+		}
+	case "rds/db-instance", "rds/instance":
 		if action == "start" || action == "stop" || action == "delete" {
+			return nil
+		}
+	case "logs/log-group":
+		if action == "set-retention" {
 			return nil
 		}
 	}

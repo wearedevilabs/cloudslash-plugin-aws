@@ -67,6 +67,29 @@ func Run(ctx context.Context, config map[string]string, stream pb.Provider_ScanS
 	// 3. Populate cost estimates & provider-side waste/security findings across all nodes.
 	aws.EstimateCollectedCostsAndFindings(c)
 
+	// Record an account anchor node carrying scoped collector diagnostics so Core's
+	// TUI Inspector & MCP can display per-service scan coverage & fault-isolation health.
+	diagSummary := make([]string, 0)
+	for _, d := range c.Diagnostics() {
+		if d.Status != "ok" {
+			diagSummary = append(diagSummary, fmt.Sprintf("%s(%s:%s)", d.Name, d.Region, d.Status))
+		}
+	}
+	acctProps := map[string]interface{}{
+		"name":            "aws-account-" + accountID,
+		"AccountId":       accountID,
+		"CollectorsOK":    totalOK,
+		"CollectorsWarn":  totalFail,
+		"RegionsScanned":  strings.Join(regions, ","),
+		"FaultIsolated":   true,
+		"PluginVersion":   "2.2.0",
+		"Traits":          []string{"trait:account"},
+	}
+	if len(diagSummary) > 0 {
+		acctProps["ScopedWarnings"] = strings.Join(diagSummary, ", ")
+	}
+	c.AddNode(fmt.Sprintf("crn:devi:aws:global:%s:account:aws-account:%s", accountID, accountID), acctProps)
+
 	nodesCount, edgesCount := c.Stats()
 	findingsBatch := c.Findings()
 	logger.Info("AWS scan complete",
@@ -116,6 +139,7 @@ func buildGlobalTasks(client *aws.Client, c *aws.Collector, logger *slog.Logger)
 	usEastCfg := client.GetConfigForRegion("us-east-1")
 
 	s3Scanner := aws.NewS3Scanner(client.Config, c, logger)
+	deepGlobal := aws.NewDeepOpsScanner(usEastCfg, c)
 	iamScanner := aws.NewIAMScanner(usEastCfg, c)
 	r53Scanner := aws.NewRoute53Scanner(usEastCfg, c)
 	edgeScanner := aws.NewEdgeAPIGWScanner(usEastCfg, c)
@@ -123,6 +147,7 @@ func buildGlobalTasks(client *aws.Client, c *aws.Collector, logger *slog.Logger)
 
 	return []CollectorTask{
 		{Name: "S3Buckets", Service: "s3", Region: "global", Timeout: 60 * time.Second, Fn: s3Scanner.ScanBuckets},
+		{Name: "S3PublicAccessPosture", Service: "s3", Region: "global", Timeout: 60 * time.Second, Fn: deepGlobal.ScanS3PublicAccessPosture},
 		{Name: "IAMUsers", Service: "iam", Region: "global", Timeout: 60 * time.Second, Fn: iamScanner.ScanUsers},
 		{Name: "IAMRoles", Service: "iam", Region: "global", Timeout: 45 * time.Second, Fn: iamScanner.ScanRoles},
 		{Name: "IAMPolicies", Service: "iam", Region: "global", Timeout: 45 * time.Second, Fn: iamScanner.ScanPolicies},
@@ -162,6 +187,7 @@ func scanRegion(ctx context.Context, cfg sdkaws.Config, c *aws.Collector, logger
 	csScanner := aws.NewContainersStorageScanner(cfg, c)
 	edgeScanner := aws.NewEdgeAPIGWScanner(cfg, c)
 	platScanner := aws.NewPlatformExtendedScanner(cfg, c)
+	deepScanner := aws.NewDeepOpsScanner(cfg, c)
 
 	tasks := []CollectorTask{
 		// Core Compute & Storage (EC2/EBS)
@@ -169,6 +195,8 @@ func scanRegion(ctx context.Context, cfg sdkaws.Config, c *aws.Collector, logger
 		{Name: "EC2Volumes", Service: "ec2", Region: r, Fn: ec2Scanner.ScanVolumes},
 		{Name: "EC2Snapshots", Service: "ec2", Region: r, Fn: func(ctx context.Context) error { return ec2Scanner.ScanSnapshots(ctx, "self") }},
 		{Name: "EC2Images", Service: "ec2", Region: r, Fn: ec2Scanner.ScanImages},
+		{Name: "EC2LaunchTemplates", Service: "ec2", Region: r, Fn: deepScanner.ScanLaunchTemplates},
+		{Name: "EC2NetworkInterfaces", Service: "ec2", Region: r, Fn: deepScanner.ScanNetworkInterfaces},
 		{Name: "AutoScalingGroups", Service: "autoscaling", Region: r, Fn: platScanner.ScanAutoScalingGroups},
 
 		// Deep VPC & Networking
@@ -181,6 +209,7 @@ func scanRegion(ctx context.Context, cfg sdkaws.Config, c *aws.Collector, logger
 		{Name: "NATGateways", Service: "ec2", Region: r, Fn: natScanner.ScanNATGateways},
 		{Name: "ElasticIPs", Service: "ec2", Region: r, Fn: eipScanner.ScanAddresses},
 		{Name: "ALBs", Service: "elbv2", Region: r, Fn: albScanner.ScanALBs},
+		{Name: "ELBv2TargetGroups", Service: "elbv2", Region: r, Fn: deepScanner.ScanTargetGroups},
 		{Name: "VpcEndpoints", Service: "ec2", Region: r, Fn: vpcepScanner.ScanEndpoints},
 
 		// Databases & Analytics
@@ -211,13 +240,15 @@ func scanRegion(ctx context.Context, cfg sdkaws.Config, c *aws.Collector, logger
 
 		// Security, Crypto, Audit & Identity
 		{Name: "WAFv2RegionalWebACLs", Service: "wafv2", Region: r, Fn: wafScanner.ScanRegionalWebACLs},
+		{Name: "GuardDutyDetectors", Service: "guardduty", Region: r, Fn: deepScanner.ScanGuardDuty},
 		{Name: "SecretsManager", Service: "secretsmanager", Region: r, Fn: secScanner.ScanSecrets},
 		{Name: "KMSKeys", Service: "kms", Region: r, Fn: secScanner.ScanKMSKeys},
 		{Name: "ACMCertificates", Service: "acm", Region: r, Fn: edgeScanner.ScanACMCertificates},
 		{Name: "CloudTrail", Service: "cloudtrail", Region: r, Fn: platScanner.ScanCloudTrail},
 		{Name: "CognitoUserPools", Service: "cognito", Region: r, Fn: platScanner.ScanCognitoUserPools},
 
-		// Observability, AI/ML, Backup & Config
+		// Observability, IaC, AI/ML, Backup & Config
+		{Name: "CloudFormationStacks", Service: "cloudformation", Region: r, Fn: deepScanner.ScanCloudFormationStacks},
 		{Name: "CloudWatchLogGroups", Service: "logs", Region: r, Fn: cwLogsScanner.ScanLogGroups},
 		{Name: "CloudWatchAlarms", Service: "cloudwatch", Region: r, Fn: cwLogsScanner.ScanAlarms},
 		{Name: "SageMaker", Service: "sagemaker", Region: r, Fn: platScanner.ScanSageMaker},

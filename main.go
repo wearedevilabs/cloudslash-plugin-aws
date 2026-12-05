@@ -26,12 +26,13 @@ type AWSProvider struct {
 	pb.UnimplementedRemediatorServer
 }
 
-// Version can be overridden at link time with -ldflags "-X main.Version=v2.1.0".
-var Version = "2.1.0"
+// Version can be overridden at link time with -ldflags "-X main.Version=2.2.0".
+var Version = "2.2.0"
 
 const (
-	awsPluginName   = "cloudslash-plugin-aws"
-	awsProviderName = "AWS"
+	awsPluginName      = "cloudslash-plugin-aws"
+	awsProviderName    = "AWS"
+	capabilityContract = "1.0.0"
 )
 
 // GetMetadata returns the AWS plugin's metadata including capabilities and health status.
@@ -41,22 +42,22 @@ func (p *AWSProvider) GetMetadata(ctx context.Context, req *pb.GetMetadataReques
 		PluginVersion: Version,
 		ProviderName:  awsProviderName,
 		Capabilities: []*pb.Capability{
-			{Name: "discovery", Version: Version, Available: true},
-			{Name: "remediation", Version: Version, Available: true},
-			{Name: "quarantine", Version: Version, Available: true},
-			{Name: "rightsize", Version: Version, Available: true},
-			{Name: "pricing", Version: Version, Available: true},
-			{Name: "fault_isolation", Version: Version, Available: true},
+			{Name: "discovery", Version: capabilityContract, Available: true},
+			{Name: "remediation", Version: capabilityContract, Available: true},
+			{Name: "quarantine", Version: capabilityContract, Available: true},
+			{Name: "rightsize", Version: capabilityContract, Available: true},
+			{Name: "pricing", Version: capabilityContract, Available: true},
+			{Name: "fault_isolation", Version: capabilityContract, Available: true},
 		},
 		Health: &pb.HealthStatus{
 			State:              pb.HealthStatus_HEALTHY,
-			Message:            "Plugin initialized and ready (36+ fault-isolated AWS service collectors)",
+			Message:            "Plugin initialized and ready (42+ fault-isolated AWS service collectors)",
 			LastCheckTimestamp: time.Now().UTC().Unix(),
 		},
 		Metadata: map[string]string{
 			"cloud_provider":     "aws",
 			"fault_isolation":    "per_collector_timeout_and_panic_recovery",
-			"supported_services": "ec2,ebs,vpc,subnet,sg,igw,rtb,tgw,nat,eip,alb,nlb,asg,s3,efs,ecr,rds,aurora,dynamodb,elasticache,redshift,opensearch,eks,ecs,lambda,apigw,apigwv2,cloudfront,route53,wafv2,acm,iam,kms,secretsmanager,cognito,sqs,sns,sfn,eventbridge,kinesis,cloudwatch,logs,cloudtrail,glue,sagemaker,backup,ssm",
+			"supported_services": "account,ec2,ebs,eni,launch-template,vpc,subnet,sg,igw,rtb,tgw,nat,eip,alb,nlb,target-group,asg,s3,efs,ecr,rds,aurora,dynamodb,elasticache,redshift,opensearch,eks,ecs,lambda,apigw,apigwv2,cloudfront,route53,wafv2,guardduty,acm,iam,kms,secretsmanager,cognito,sqs,sns,sfn,eventbridge,kinesis,cloudformation,cloudwatch,logs,cloudtrail,glue,sagemaker,backup,ssm",
 		},
 	}, nil
 }
@@ -65,7 +66,7 @@ func (p *AWSProvider) Handshake(_ context.Context, _ *pb.HandshakeRequest) (*pb.
 	return &pb.HandshakeResponse{
 		Compatible:    true,
 		PluginVersion: "v" + Version,
-		Message:       "AWS Plugin Ready — 36+ fault-isolated AWS services with cost estimation, graph edges, and security/waste findings",
+		Message:       "AWS Plugin Ready — 42+ fault-isolated AWS services with cost estimation, graph edges, security & waste findings, and live RenderDetail/Remediate",
 	}, nil
 }
 
