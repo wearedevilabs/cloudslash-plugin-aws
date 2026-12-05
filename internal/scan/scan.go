@@ -15,6 +15,7 @@ import (
 	"time"
 
 	aws "github.com/DrSkyle/cloudslash-plugin-aws/internal/aws"
+	"github.com/DrSkyle/cloudslash-plugin-sdk/shared/crn"
 	pb "github.com/DrSkyle/cloudslash-plugin-sdk/shared/proto"
 	sdkaws "github.com/aws/aws-sdk-go-v2/aws"
 )
@@ -82,13 +83,13 @@ func Run(ctx context.Context, config map[string]string, stream pb.Provider_ScanS
 		"CollectorsWarn":  totalFail,
 		"RegionsScanned":  strings.Join(regions, ","),
 		"FaultIsolated":   true,
-		"PluginVersion":   "2.2.0",
+		"PluginVersion":   "2.3.0",
 		"Traits":          []string{"trait:account"},
 	}
 	if len(diagSummary) > 0 {
 		acctProps["ScopedWarnings"] = strings.Join(diagSummary, ", ")
 	}
-	c.AddNode(fmt.Sprintf("crn:devi:aws:global:%s:account:aws-account:%s", accountID, accountID), acctProps)
+	c.AddNode(crn.New("aws", "global", "account", "aws-account", accountID, accountID).String(), acctProps)
 
 	nodesCount, edgesCount := c.Stats()
 	findingsBatch := c.Findings()

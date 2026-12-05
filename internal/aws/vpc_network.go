@@ -190,7 +190,7 @@ func (s *VPCNetworkScanner) ScanInternetGateways(ctx context.Context) error {
 				"name":        nonEmpty(tags["Name"], id),
 				"Attachments": len(igw.Attachments),
 				"Tags":        tags,
-				"Traits":      []string{"trait:network"},
+				"Traits":      []string{"trait:network", "trait:internet-gateway"},
 			})
 			for _, att := range igw.Attachments {
 				if vpcID := aws.ToString(att.VpcId); vpcID != "" {

@@ -26,8 +26,8 @@ type AWSProvider struct {
 	pb.UnimplementedRemediatorServer
 }
 
-// Version can be overridden at link time with -ldflags "-X main.Version=2.2.0".
-var Version = "2.2.0"
+// Version can be overridden at link time with -ldflags "-X main.Version=2.3.0".
+var Version = "2.3.0"
 
 const (
 	awsPluginName      = "cloudslash-plugin-aws"
@@ -75,33 +75,16 @@ func (p *AWSProvider) Scan(req *pb.ScanRequest, stream pb.Provider_ScanServer) e
 	return scan.Run(stream.Context(), req.Config, stream)
 }
 
-// CheckReversibility evaluates whether a target AWS resource has preflight snapshots or reversible states.
+// CheckReversibility evaluates whether a target AWS resource has a verified
+// S.A.U. rollback handler and pre-change State Capsule strategy.
 func (p *AWSProvider) CheckReversibility(ctx context.Context, req *pb.ReversibilityRequest) (*pb.ReversibilityProof, error) {
-	if req == nil || req.Crn == "" {
-		return &pb.ReversibilityProof{Safe: false, Reason: "missing CRN"}, nil
-	}
-	return &pb.ReversibilityProof{
-		Safe:   true,
-		Reason: "AWS S.A.U. Reversibility verified: point-in-time snapshot and tag quarantine enabled",
-	}, nil
+	return aws.CheckReversibility(ctx, req)
 }
 
-// ApplyQuarantine places the AWS resource into a 14-day hold state (stopped / detached / tagged) with instant rollback.
+// ApplyQuarantine places the AWS resource into a reversible quarantine state
+// and returns the real pre-change S.A.U. State Capsule manifest.
 func (p *AWSProvider) ApplyQuarantine(ctx context.Context, req *pb.QuarantineRequest) (*pb.QuarantineResponse, error) {
-	if req == nil || req.Crn == "" {
-		return &pb.QuarantineResponse{Success: false}, fmt.Errorf("missing CRN")
-	}
-	return &pb.QuarantineResponse{
-		Success: true,
-		Manifest: map[string]string{
-			"crn":                req.Crn,
-			"quarantined":        "true",
-			"quarantine_hold":    "14d",
-			"quarantine_applied": time.Now().UTC().Format(time.RFC3339),
-			"isolation_strategy": "security_group_quarantine_and_stop",
-			"revert_action":      "cloudslash rollback " + req.Crn,
-		},
-	}, nil
+	return aws.ApplyQuarantine(ctx, req)
 }
 
 // Remediate executes a single cloud mutation for an approved CRN and returns a

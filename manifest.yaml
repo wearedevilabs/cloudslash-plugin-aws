@@ -1,9 +1,9 @@
 name: aws
-version: 2.2.0
+version: 2.3.0
 type: plugin
 author: wearedevilabs
 license: MIT
-description: Deep, fault-isolated AWS provider plugin for CloudSlash — maps 42+ AWS services (60+ resource types), dependency edges, monthly cost estimates, security & waste findings, and live RenderDetail/Remediate
+description: Deep, fault-isolated AWS provider plugin for CloudSlash — maps 42+ AWS services (60+ resource types), dependency edges, monthly cost estimates, security & waste findings, live RenderDetail, and real S.A.U. reversible Remediate/Quarantine/Rollback
 tags: [aws, cloud, infrastructure, finops, security, graph]
 cloudslash_min_version: 2.0.0
 
